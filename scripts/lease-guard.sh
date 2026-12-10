@@ -61,8 +61,8 @@ instead (it waits its turn, tells you who is ahead, then runs your command uncha
 
   $LEASE run $need --key $key --what "<one line: what this build is for>" -- bash -c $(printf %q "$cmd")
 
-If it exits 75 it is still waiting (your place is kept for 3 minutes): run it again, or give the Bash
-call a 10-minute timeout and add --max-wait 540.
+Give the Bash call a 10-minute timeout: it waits at most 100s, leaving the rest for the build. If it
+exits 75 it is still waiting (your place is kept for 3 minutes): run the same command again.
 MSG
     else
       cat >&2 <<MSG

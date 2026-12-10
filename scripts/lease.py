@@ -157,8 +157,7 @@ def wait_for(res, me, max_wait):
             last_note = now()
         if now() - start >= max_wait:
             print(f"spec2pr lease: still waiting for {res} after {ago(start)}. Your place in line is kept for "
-                  f"{WAITER_GRACE // 60} minutes: run the same command again (or use a longer Bash timeout "
-                  f"with --max-wait 540).", file=sys.stderr, flush=True)
+                  f"{WAITER_GRACE // 60} minutes: run the same command again.", file=sys.stderr, flush=True)
             return False
         time.sleep(POLL)
 

@@ -61,6 +61,38 @@ function watch(s, page) {
   page.on("pageerror", (e) => s.consoleErrors.push(`[pageerror] ${e.message}`));
 }
 
+// Design check: measure elements against the spec's Design measurements table. For each selector,
+// returns its box (CSS px), padding, gap, radius, border, font and colours as the browser computed them.
+//   const m = await measure(s, { "mascot icon": "[data-testid=mascot]", "title": "h2.title" });
+//   m["title"].font  -> { size: 16, weight: "600", lineHeight: 21, family: "DM Sans" }
+// Missing selectors come back as { missing: true }. Writes <evidence>/design-measures.json too.
+export async function measure(s, selectors, page = s.page) {
+  const out = {};
+  for (const [name, sel] of Object.entries(selectors)) {
+    const el = page.locator(sel).first();
+    if (!(await el.count())) { out[name] = { selector: sel, missing: true }; continue; }
+    out[name] = { selector: sel, ...(await el.evaluate((e) => {
+      const r = e.getBoundingClientRect(), c = getComputedStyle(e), n = (v) => Math.round(parseFloat(v) * 10) / 10;
+      const kids = [...e.children].filter((k) => getComputedStyle(k).display !== "none").map((k) => k.getBoundingClientRect());
+      const gaps = kids.slice(1).map((k, i) => {
+        const p = kids[i];
+        return n(Math.abs(k.top - p.bottom) < Math.abs(k.left - p.right) && k.top >= p.bottom - 1 ? k.top - p.bottom : k.left - p.right);
+      });
+      return {
+        width: n(r.width), height: n(r.height),
+        padding: [c.paddingTop, c.paddingRight, c.paddingBottom, c.paddingLeft].map(n),
+        gap: c.gap === "normal" ? null : c.gap, childGaps: gaps,
+        radius: [c.borderTopLeftRadius, c.borderTopRightRadius, c.borderBottomRightRadius, c.borderBottomLeftRadius].map(n),
+        border: [c.borderTopWidth, c.borderRightWidth, c.borderBottomWidth, c.borderLeftWidth].map(n), borderColor: c.borderTopColor,
+        font: { size: n(c.fontSize), weight: c.fontWeight, lineHeight: c.lineHeight === "normal" ? null : n(c.lineHeight), family: c.fontFamily.split(",")[0].replace(/["']/g, "").trim() },
+        color: c.color, background: c.backgroundColor, opacity: c.opacity,
+      };
+    })) };
+  }
+  writeFileSync(join(s.evidence, "design-measures.json"), JSON.stringify(out, null, 2));
+  return out;
+}
+
 // Screenshot + accessibility tree of the current page (or `page`), named for the AC it proves.
 export async function shot(s, name, page = s.page, { fullPage = true } = {}) {
   const png = join(s.evidence, `${name}.png`);
