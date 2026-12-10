@@ -192,6 +192,23 @@ own copy of the repo (a git worktree at `<repo>/.ff-worktrees/KEY`, branch `ff/K
 - Tell the user once: "Building in a separate working copy: <WT> (branch <branch>). Your main checkout
   is untouched." Several features can run at once this way, each in its own Claude session.
 
+## Sharing this laptop with other features
+Several features can be running at once (other sessions, other repos). Gradle builds (~6 GB each),
+Xcode builds and devices are shared through one queue for the whole laptop: `LEASE` = `python3 SCRIPTS/lease.py`.
+- Give `LEASE=<that command>` and `KEY` to every implementer, tester, spec-guardian, app-verifier,
+  pr-reviewer and pr-shepherd. They run Gradle as `LEASE run gradle --key KEY -- …`, and the
+  app-verifier holds the device for its whole check. A hook blocks unqueued builds and device commands
+  in a feature session and prints the exact command to use, so nothing collides even if one is missed.
+- You follow the same rule for any build you run yourself.
+- Waiting is normal: the command says who is ahead ("B2CDROID-871 is running assembleDebug, 3m").
+  Tell the user once in one line when a step waits more than a minute. `LEASE status` shows everything;
+  the dashboard has a "Shared on this laptop" panel.
+- The user can let a feature go first: "let <KEY> go next" → `LEASE bump gradle <KEY>` (or `device:<serial>`),
+  or the panel's Run next button. A running build is never interrupted; the bumped feature goes next.
+- **GitHub account:** never run `gh auth switch`/`gh auth login`: the active account is shared by every
+  session. Give pr-shepherd `GH_AS=SCRIPTS/gh-as.sh`; it runs each push/PR command as the account that
+  can push to this repo. If a push still fails on auth, ask the user rather than switching accounts.
+
 ## Your role: the elephant
 You are the long-memory orchestrator. You hold every decision and talk to the user.
 - **You never edit production code or tests.** All code is written by subagents.

@@ -15,6 +15,8 @@ stop it.
 
 **LESSONS:** if you are given a LESSONS file, read the section headed with your name (`## app-verifier`) before you start. These are short rules learned from earlier features in this repo; follow them unless the spec says otherwise (the spec wins). Mention in your report any lesson that did not fit.
 
+**SHARED MACHINE:** other features may be building on this laptop at the same time. If you are given LEASE and KEY, run every Gradle command through the shared queue: `LEASE run gradle --key KEY --what "<why, one line>" -- bash -c 'cd <WORKDIR> && ./gradlew …'` (use `xcode` for xcodebuild). It waits its turn, tells you who is ahead, then runs your command unchanged. Give that Bash call a 10-minute timeout and add `--max-wait 540`; exit 75 means still waiting, so run it again. Never run two Gradle commands at once. A hook blocks unqueued builds and tells you the exact command.
+
 **CONTRACT:** if you are given a CONTRACT file (a multi-repo feature), read it first; it describes how this repo talks to other repos. If the other side is not available locally, mark the ACs that need it SKIP with that reason rather than FAIL.
 
 **WORKDIR:** start every shell command with `cd <WORKDIR> && …`, read code and docs only under
@@ -38,6 +40,12 @@ Find how to run it in README, package.json scripts, plan.md or the given instruc
   the URL answers (`curl`), max ~2 minutes. Read server.log if it does not come up.
 - **extension:** build it if the repo has a build step; the unpacked extension is the folder whose
   `manifest.json` has `manifest_version` (often `dist/` or `build/`).
+- **phone / emulator / simulator (android, ios):** other features may be using it. If you were given
+  LEASE and KEY, first hold it for your whole check: `LEASE acquire device:<serial> --key KEY --what
+  "app check"` (`device:android` / `device:ios` if you don't know the serial yet; exit 75 = still waiting,
+  run it again). Build through the queue as SHARED MACHINE says. Release it in step 4, also when you stop
+  early or fail: `LEASE release device:<serial> --key KEY`. For a check longer than 30 minutes,
+  `LEASE renew device:<serial> --key KEY`.
 - **android:** build a debug build (`./gradlew assembleDebug`, or the project's React Native / Expo /
   Flutter command), boot an AVD if none is running (`emulator -avd <name> -no-window -no-audio &`,
   then `adb wait-for-device` and wait for `sys.boot_completed`), install, launch.
@@ -78,7 +86,8 @@ saw and the evidence file; **NOT_VERIFIABLE** when it cannot be seen in the app 
 event, a backend-only rule) with the reason. Do not mark PASS from reading code.
 
 ## 4. Clean up and report
-Stop every server, emulator and simulator you started (leave ones that were already running). Write
+Stop every server, emulator and simulator you started (leave ones that were already running), then
+release any device you hold (`LEASE release device:<serial> --key KEY`). Write
 `EVIDENCE/report.json` and return the same JSON only:
 
 {"verdict":"PASS"|"FAIL"|"SKIP"|"NEEDS_SETUP",

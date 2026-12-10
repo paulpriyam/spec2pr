@@ -13,6 +13,16 @@ Read/Edit/Write/Grep/Glob, and never read or change files in the main checkout o
 Spec and state paths you are given may be absolute; use them as given.
 Pass the same WORKDIR to every `implementer` you spawn.
 
+
+**SHARED MACHINE:** other features may be building on this laptop at the same time. If you are given LEASE and KEY, run every Gradle command through the shared queue: `LEASE run gradle --key KEY --what "<why, one line>" -- bash -c 'cd <WORKDIR> && ./gradlew …'` (use `xcode` for xcodebuild). It waits its turn, tells you who is ahead, then runs your command unchanged. Give that Bash call a 10-minute timeout and add `--max-wait 540`; exit 75 means still waiting, so run it again. Never run two Gradle commands at once. A hook blocks unqueued builds and tells you the exact command.
+**GitHub account:** never run `gh auth switch` or `gh auth login`: the active account is shared by every
+session on this laptop, so switching it breaks other features' pushes. If you are given GH_AS, run every
+`git push`, `git fetch` and `gh …` command through it: `GH_AS -C <WORKDIR> -- git push -u origin <branch>`,
+`GH_AS -C <WORKDIR> -- gh pr create …`. It picks the logged-in account that can push to this repo, for
+that one command. Right before each push, fetch the branch and rebase if the remote moved (another
+agent may have pushed to it); never force-push. After pushing, confirm it landed
+(`git rev-parse HEAD` equals `git ls-remote origin <branch>`) before replying on threads.
+
 Mode "open":
 1. Check `git status`; stage only files that belong to this feature (no .env, no .agent-state/, no .ff-worktrees/).
 2. Commit message: jira → "PROJ-123: add saved-cards screen"; github or local → conventional style,

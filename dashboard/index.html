@@ -111,6 +111,12 @@ ul{list-style:none;margin:0;padding:0}
 .activity{font-size:13px;color:var(--fg)}
 .activity::before{content:"Now: ";font:600 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 /* Needs-you cards */
+.lease-row{padding:8px 0;border-top:1px solid var(--line)}.lease-row:first-of-type{border-top:0}
+.lease-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.lease-q{margin:6px 0 0 4px;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px}
+.lease-q li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.lease-btn{font:600 11px/1 var(--mono);padding:5px 9px;border-radius:999px;border:1px solid var(--line);background:transparent;color:inherit;cursor:pointer}
+.lease-btn:hover{border-color:var(--gold);color:var(--gold)}
 .ask{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold);display:flex;flex-direction:column;gap:12px}
 .ask-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 12px}
 .ask-head b{font-size:16px}
@@ -378,6 +384,7 @@ html[data-skin=arcade] ::-webkit-scrollbar-thumb{background:var(--line);border:2
   </header>
   <div class="path" id="path"></div>
   <div id="needs"></div>
+  <div id="leases"></div>
   <div id="overview"></div>
   <div id="flowview" hidden></div>
   <div id="learnview" hidden></div>
@@ -583,6 +590,7 @@ async function render(data){
   document.getElementById("path").textContent = one ? selected : "";
   document.title = one ? `spec2pr · ${selected.split("/").pop()}` : "spec2pr Monitor";
   renderNeeds(repos, all);
+  renderLeases(data.leases || []);
   renderOverview(one ? [] : all);
   const tabs = document.getElementById("tabs");
   tabs.hidden = !one;
@@ -677,6 +685,39 @@ document.getElementById("needs").addEventListener("click", async ev => {
     msg.className = "msg bad"; msg.textContent = "Could not send: " + e.message;
     card.querySelectorAll("button,textarea").forEach(x => x.disabled = false);
   }
+});
+
+// Shared on this laptop: Gradle, Xcode and devices that features take turns on (scripts/lease.py).
+// Shown only while something is held or waited for. "Run next" gives a waiting feature priority (the
+// current holder is never interrupted); "Free it" releases a held device/build whose feature went away.
+let leaseMsg = null;   // {text, bad, until}: the last button's result, kept across refreshes for a few seconds
+function renderLeases(ls){
+  const el = document.getElementById("leases");
+  const m = leaseMsg && leaseMsg.until > Date.now() ? leaseMsg : null;
+  if (!ls.length) { patch(el, ""); return; }
+  const mins = s => s < 60 ? `${s}s` : `${Math.floor(s / 60)}m`;
+  const rows = ls.map(r => {
+    const h = r.holder;
+    const holder = h
+      ? `<span class="pill run">${esc(h.key)}</span><span class="tk">${esc(h.what || (h.mode === "held" ? "holding it" : "running"))} · ${mins(h.for_s)}${h.repo ? " · " + esc(h.repo.split("/").pop()) : ""}</span>
+         ${h.mode === "held" ? `<button class="lease-btn" data-act="release" data-res="${esc(r.resource)}" title="Free it if that feature is no longer using it">Free it</button>` : ""}`
+      : `<span class="pill ok">Free</span><span class="tk">handing to the next in line</span>`;
+    const q = r.queue.map((w, i) => `<li><span class="mono">${i + 1}.</span> <b>${esc(w.key)}</b>
+        <span class="tk">waiting ${mins(w.waiting_s)}${w.priority ? " · priority" : ""}${w.what ? " · " + esc(w.what) : ""}</span>
+        ${i > 0 || !w.priority ? `<button class="lease-btn" data-act="bump" data-res="${esc(r.resource)}" data-key="${esc(w.key)}">Run next</button>` : ""}</li>`).join("");
+    return `<div class="lease-row"><div class="lease-head"><b class="mono">${esc(r.resource)}</b>${holder}</div>${q ? `<ol class="lease-q">${q}</ol>` : ""}</div>`;
+  }).join("");
+  patch(el, `<section class="panel"><h2>Shared on this laptop</h2>${rows}<div class="msg ${m && m.bad ? "bad" : ""}">${m ? esc(m.text) : ""}</div></section>`);
+}
+document.getElementById("leases").addEventListener("click", async ev => {
+  const btn = ev.target.closest(".lease-btn"); if (!btn) return;
+  btn.disabled = true;
+  const r = await fetch("/api/lease", {method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({resource: btn.dataset.res, key: btn.dataset.key || null, action: btn.dataset.act})}).catch(() => null);
+  const j = r ? await r.json().catch(() => ({})) : {};
+  leaseMsg = {text: j.message || (r ? String(r.status) : "Could not reach the dashboard"), bad: !(r && r.ok), until: Date.now() + 8000};
+  btn.disabled = false;
+  tick();
 });
 
 // All projects: one row per project with what it is doing; click to open it.

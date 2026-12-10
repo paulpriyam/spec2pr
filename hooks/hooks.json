@@ -7,6 +7,19 @@
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/gate.sh\""
+          },
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/lease-guard.sh\""
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__composeproof__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/lease-guard.sh\""
           }
         ]
       },
