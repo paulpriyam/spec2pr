@@ -195,7 +195,8 @@ own copy of the repo (a git worktree at `<repo>/.ff-worktrees/KEY`, branch `ff/K
 
 ## Sharing this laptop with other features
 Several features can be running at once (other sessions, other repos). Gradle builds (~6 GB each),
-Xcode builds and devices are shared through one queue for the whole laptop: `LEASE` = `python3 SCRIPTS/lease.py`.
+Xcode builds and devices are shared through one queue for the whole laptop: `LEASE` = `SCRIPTS/lease.py`
+(the absolute path, run directly: it is executable; don't put `python3 …` in a shell variable, zsh won't split it).
 - Give `LEASE=<that command>` and `KEY` to every implementer, tester, spec-guardian, app-verifier,
   pr-reviewer and pr-shepherd. They run Gradle as `LEASE run gradle --key KEY -- …`, and the
   app-verifier holds the device for its whole check. A hook blocks unqueued builds and device commands

@@ -15,7 +15,7 @@ stop it.
 
 **LESSONS:** if you are given a LESSONS file, read the section headed with your name (`## app-verifier`) before you start. These are short rules learned from earlier features in this repo; follow them unless the spec says otherwise (the spec wins). Mention in your report any lesson that did not fit.
 
-**SHARED MACHINE:** other features may be building on this laptop at the same time. If you are given LEASE and KEY, run every Gradle command through the shared queue: `LEASE run gradle --key KEY --what "<why, one line>" -- bash -c 'cd <WORKDIR> && ./gradlew …'` (use `xcode` for xcodebuild). It waits its turn, tells you who is ahead, then runs your command unchanged. Give that Bash call a 10-minute timeout and keep the default wait (100s, so the build itself gets the rest); exit 75 means still waiting, so run the same command again. Never run two Gradle commands at once. A hook blocks unqueued builds and tells you the exact command.
+**SHARED MACHINE:** other features may be building on this laptop at the same time. If you are given LEASE (a path to scripts/lease.py: run it directly, it is executable) and KEY, run every Gradle command through the shared queue: `LEASE run gradle --key KEY --what "<why, one line>" -- bash -c 'cd <WORKDIR> && ./gradlew …'` (use `xcode` for xcodebuild). It waits its turn, tells you who is ahead, then runs your command unchanged. Give that Bash call a 10-minute timeout and keep the default wait (100s, so the build itself gets the rest); exit 75 means still waiting, so run the same command again. Never run two Gradle commands at once. A hook blocks unqueued builds and tells you the exact command.
 
 **CONTRACT:** if you are given a CONTRACT file (a multi-repo feature), read it first; it describes how this repo talks to other repos. If the other side is not available locally, mark the ACs that need it SKIP with that reason rather than FAIL.
 
@@ -98,7 +98,10 @@ screen for that state; it uses the same device you already hold.
      `adb shell settings get system font_scale` is 1.0, else mark text rows NOT_MEASURABLE. Padding =
      child bound minus parent bound; gap = next sibling's start minus this one's end. Only nodes with
      semantics show up: when the element you need is not in the tree, use the nearest measurable
-     parent/child pair, or mark the row NOT_MEASURABLE. Colours: read them from the screenshot pixels only
+     parent/child pair, or mark the row NOT_MEASURABLE. If neither tree returns nodes at all (it
+     happens: an empty dump, or a screen that blocks accessibility), mark every size row NOT_MEASURABLE,
+     say so in the DESIGN note, and let the side-by-side comparison (step 3) carry the check: zoom into
+     your screenshot (2 px per dp at density 320) for icon sizes and gaps you can see clearly. Colours: read them from the screenshot pixels only
      when the area is flat; otherwise NOT_MEASURABLE.
    - **ios:** from the Maestro `hierarchy` bounds (pt), same rules.
 2. **Compare:** sizes, paddings, gaps, radius, borders and font sizes match within ±1 (dp/pt/px);

@@ -12,7 +12,7 @@ tool=$(jq -r '.tool_name // ""' <<<"$input")
 cwd=$(jq -r '.cwd // "."' <<<"$input")
 sid=$(jq -r '.session_id // ""' <<<"$input")
 cmd=$(jq -r '.tool_input.command // ""' <<<"$input")
-LEASE="python3 $(cd "$(dirname "$0")" && pwd)/lease.py"
+LEASE="$(cd "$(dirname "$0")" && pwd)/lease.py"   # executable; one word, so it pastes into any shell
 
 need=""      # gradle | xcode | device
 device=""
@@ -67,8 +67,8 @@ MSG
     else
       cat >&2 <<MSG
 spec2pr: other features on this laptop share Gradle and the device. Before this tool, take both:
-  $LEASE acquire gradle --key $key --what "build and deploy"   (re-run if it exits 75: still waiting)
-  $LEASE acquire device:android --key $key --what "build and deploy"
+  $LEASE acquire gradle --key $key --ttl 15 --what "build and deploy"   (re-run if it exits 75: still waiting)
+  $LEASE acquire device:android --key $key --ttl 15 --what "build and deploy"
 then call the tool again, and release both right after it returns:
   $LEASE release gradle --key $key ; $LEASE release device:android --key $key
 MSG

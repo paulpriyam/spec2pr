@@ -54,8 +54,10 @@ ff_active_count() {
 # state is missing). A feature whose state says "active": false counts as no feature.
 ff_key() {
   local root="$1" cwd="$2" sid="$3" cmd="$4" sd="$1/.agent-state" k from_wt="" from_cmd="" from_br="" from_sid="" from_cur=""
-  case "$(cd "$cwd" 2>/dev/null && pwd -P)/" in
-    "$root/.ff-worktrees/"*) from_wt="${cwd#"$root/.ff-worktrees/"}"; from_wt="${from_wt%%/*}" ;;
+  local real
+  real="$(cd "$cwd" 2>/dev/null && pwd -P)/"
+  case "$real" in
+    "$root/.ff-worktrees/"*) from_wt="${real#"$root/.ff-worktrees/"}"; from_wt="${from_wt%%/*}" ;;
   esac
   [ -n "$cmd" ] && from_cmd=$(grep -oE '\.ff-worktrees/[A-Za-z0-9._-]+' <<<"$cmd" | head -1 | cut -d/ -f2)
   [ -n "$cmd" ] && [ -z "$from_wt$from_cmd" ] && from_br=$(ff_branch_key "$root" "$(ff_cmd_dir "$cwd" "$cmd")")
