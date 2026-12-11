@@ -221,6 +221,26 @@ code, so look before sharing. `SPEC2PR_TELEMETRY=off` turns it off.
   only between it and you; replies from anyone else are ignored. The token is stored in
   `~/.spec2pr/telegram.json`, readable only by you. Claude Code has to stay open on your laptop (and the
   laptop awake) for the feature to keep going. `FF_TELEGRAM=off` pauses it.
+- **Small features take the lite route.** After reading the ticket, spec2pr decides whether a feature is
+  small (one screen or flow, a few files, no API/auth/payment change, ≤ ~6 ACs). Lite skips speckit and
+  repeated goldfish rounds, uses one builder, and after a fix re-runs only the check that failed. Every
+  gate before the PR still runs. The approval card says which size it picked and offers "Switch to full";
+  `--lite` / `--full` force it.
+- **It checks the screen against Figma, not just the AC text.** The ticket's Figma frames become a
+  Design measurements table in the spec (icon sizes, paddings, gaps, radius, font, colour tokens, taken
+  from Figma's layer positions). Builders use those exact values, and the app check measures the
+  running screen (Compose/Android bounds in dp, browser computed styles on web) and compares it with a
+  Figma screenshot side by side. Differences show up as a **DESIGN** row on the dashboard.
+- **Several features at once share the laptop politely.** Gradle builds, Xcode builds and each
+  phone/emulator/simulator go through one queue for the whole machine (`scripts/lease.py`). A feature that
+  needs Gradle while another is building waits its turn and is told who is ahead; the app check holds the
+  device for its whole run so no one taps in the middle of it. The dashboard's **Shared on this laptop**
+  panel shows who holds what and who is waiting: **Run next** lets a waiting feature go first (a running
+  build is never interrupted), **Free it** releases a device left behind. From a terminal:
+  `python3 scripts/lease.py status`, `… bump gradle <KEY>`. `SPEC2PR_LEASES=off` turns the hook off.
+- **Pushes don't depend on which feature started last, or on your active gh account.** The commit gate
+  checks the feature whose branch is being pushed, and PRs are pushed as whichever logged-in gh account can
+  push to that repo (`scripts/gh-as.sh`), without switching the account other sessions use.
 - **It never merges.** Merging the pull request is always your call.
 - **It warns you about loops.** If an agent runs the same failing command three times, or a builder makes 25
   tool calls without changing a file, the feature is marked **Looping?** on the dashboard and you get a

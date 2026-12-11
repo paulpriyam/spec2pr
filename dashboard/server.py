@@ -13,6 +13,8 @@ Endpoints: /  (dashboard page; /?repo=<path> opens it on one project)
            /api/flow?repo=<path>&key=<KEY>  (live flow: elephant, subagents, their tool calls, your answers)
            /api/learning?repo=<path>  (Learning tab: feature records, repeated problems, lessons)
            /api/lesson (POST {repo, id, status}: turn a lesson on/off, keep or discard a proposed one)
+           /api/lease  (POST {resource, key, action: "bump"|"release"}: let a waiting feature go next, or
+                        free a held device/build lease; a running command is never interrupted)
            /api/info   (server root, pid and code version; used by ensure-dashboard.sh to restart a stale server)
 """
 import argparse
@@ -28,13 +30,14 @@ HERE = Path(__file__).resolve().parent
 MAX_EVENTS = 300
 sys.path.insert(0, str(HERE.parent / "scripts"))
 import learn  # noqa: E402  (scripts/learn.py: feature records and lessons)
+import lease  # noqa: E402  (scripts/lease.py: Gradle/Xcode/devices shared by features on this laptop)
 
 
 def code_version():
-    """Hash of server.py + index.html + scripts/telegram.py + scripts/learn.py. ensure-dashboard.sh computes the same hash to spot a stale server."""
+    """Hash of server.py + index.html + scripts/telegram.py + learn.py + lease.py. ensure-dashboard.sh computes the same hash to spot a stale server."""
     h = hashlib.sha256()
     for f in (HERE / "server.py", HERE / "index.html", HERE.parent / "scripts" / "telegram.py",
-              HERE.parent / "scripts" / "learn.py"):
+              HERE.parent / "scripts" / "learn.py", HERE.parent / "scripts" / "lease.py"):
         h.update(f.read_bytes())
     return h.hexdigest()
 
@@ -226,7 +229,24 @@ def snapshot(fixed):
         })
     # Most recently active project first.
     out["repos"].sort(key=lambda r: r["last_activity"] or "", reverse=True)
+    try:
+        out["leases"] = [r for r in lease.view() if r["holder"] or r["queue"]]
+    except Exception as e:
+        out["leases"], out["leases_error"] = [], str(e)
     return out
+
+
+def lease_action(body):
+    res, key, action = body.get("resource"), body.get("key"), body.get("action")
+    if not (isinstance(res, str) and res and action in ("bump", "release")):
+        return 400, "resource and action (bump|release) are required"
+    if action == "bump":
+        if not isinstance(key, str) or not key:
+            return 400, "key is required"
+        ok, msg = lease.bump(res, key)
+    else:
+        ok, msg = lease.force_release(res)
+    return (200 if ok else 409), msg
 
 
 def answer_question(fixed, body):
@@ -624,7 +644,7 @@ def make_handler(repos, port):
 
         def do_POST(self):
             path = self.path.split("?")[0]
-            if path not in ("/api/answer", "/api/lesson"):
+            if path not in ("/api/answer", "/api/lesson", "/api/lease"):
                 return self._send(404, b"not found", "text/plain")
             # Only the dashboard page itself may answer: same-origin JSON requests from this server.
             if self.headers.get("Origin") not in origins or \
@@ -636,7 +656,8 @@ def make_handler(repos, port):
             except Exception:
                 return self._send(400, b"bad json", "text/plain")
             body = body if isinstance(body, dict) else {}
-            code, msg = answer_question(repos, body) if path == "/api/answer" else set_lesson(repos, body)
+            code, msg = (answer_question(repos, body) if path == "/api/answer" else
+                         lease_action(body) if path == "/api/lease" else set_lesson(repos, body))
             self._send(code, json.dumps({"ok": code == 200, "message": msg}).encode(), "application/json")
 
         def log_message(self, *args):

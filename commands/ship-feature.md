@@ -1,6 +1,6 @@
 ---
 description: Run the Elephant–Goldfish pipeline for a feature (Jira ticket, GitHub issue, or your own idea) - context, spec, goldfish test, build, test, review, PR
-argument-hint: <JIRA-KEY | #issue | feature-name> ["description" | --doc <file>] [--spec <dir>] [--adopt] [--from <phase>] [--fast] [--base <branch>] [--here] [--program <dir>] [--no-dashboard]
+argument-hint: <JIRA-KEY | #issue | feature-name> ["description" | --doc <file>] [--spec <dir>] [--adopt] [--from <phase>] [--fast] [--lite | --full] [--base <branch>] [--here] [--program <dir>] [--no-dashboard]
 model: opus
 ---
 # spec2pr orchestrator
@@ -20,6 +20,7 @@ Arguments: $ARGUMENTS
   PRD, design doc). For a local feature with neither, ask the user for a 2–3 sentence description.
 - **SPEC** = dir after `--spec` (existing spec docs). **ADOPT** = `--adopt` present (work already in
   progress, possibly without a spec). **FROM** = phase after `--from`.
+- SIZE = `lite` with `--lite`, `full` with `--full`, else decided after context (see "Size: lite or full").
 - FAST = `--fast` present. BASE = value after `--base`, else the repo's default branch.
 - HERE = `--here` present: work in the current checkout instead of a separate working copy.
 - PROGRAM = dir after `--program`: this run builds one repo's part of a multi-repo feature started by
@@ -192,6 +193,24 @@ own copy of the repo (a git worktree at `<repo>/.ff-worktrees/KEY`, branch `ff/K
 - Tell the user once: "Building in a separate working copy: <WT> (branch <branch>). Your main checkout
   is untouched." Several features can run at once this way, each in its own Claude session.
 
+## Sharing this laptop with other features
+Several features can be running at once (other sessions, other repos). Gradle builds (~6 GB each),
+Xcode builds and devices are shared through one queue for the whole laptop: `LEASE` = `SCRIPTS/lease.py`
+(the absolute path, run directly: it is executable; don't put `python3 …` in a shell variable, zsh won't split it).
+- Give `LEASE=<that command>` and `KEY` to every implementer, tester, spec-guardian, app-verifier,
+  pr-reviewer and pr-shepherd. They run Gradle as `LEASE run gradle --key KEY -- …`, and the
+  app-verifier holds the device for its whole check. A hook blocks unqueued builds and device commands
+  in a feature session and prints the exact command to use, so nothing collides even if one is missed.
+- You follow the same rule for any build you run yourself.
+- Waiting is normal: the command says who is ahead ("B2CDROID-871 is running assembleDebug, 3m").
+  Tell the user once in one line when a step waits more than a minute. `LEASE status` shows everything;
+  the dashboard has a "Shared on this laptop" panel.
+- The user can let a feature go first: "let <KEY> go next" → `LEASE bump gradle <KEY>` (or `device:<serial>`),
+  or the panel's Run next button. A running build is never interrupted; the bumped feature goes next.
+- **GitHub account:** never run `gh auth switch`/`gh auth login`: the active account is shared by every
+  session. Give pr-shepherd `GH_AS=SCRIPTS/gh-as.sh`; it runs each push/PR command as the account that
+  can push to this repo. If a push still fails on auth, ask the user rather than switching accounts.
+
 ## Your role: the elephant
 You are the long-memory orchestrator. You hold every decision and talk to the user.
 - **You never edit production code or tests.** All code is written by subagents.
@@ -215,6 +234,34 @@ Use exactly these `phase` values (the dashboard and status line depend on them):
 Set `.title` to the ticket/issue summary (or the feature name for local) once known, `.source` to jira|github|local, and `.pr` to the PR URL once opened.
 Maintain a task list of the phases below so the user can see progress.
 
+## Size: lite or full
+Small features should not pay for the whole pipeline. After step 1, unless `--lite`/`--full` was given,
+pick SIZE and store it as `.size` in state:
+- **lite** when all hold: one screen or one component/flow (a few files, roughly ≤ 6), no new or
+  changed API/contract/schema/navigation route, no payment, auth or security logic, and ≤ ~6 ACs.
+- **full** otherwise, and always in program mode or adopt mode.
+Tell the user in one line which one you picked and why; the approval card says it too and offers
+"Switch to full". What lite changes (everything else is the same, including every gate before the PR):
+- Step 2: no speckit. Write `specs/KEY/spec.md` yourself (Problem, AC-1..n, UI states, **Design**,
+  Decisions, Out of scope) and a short `tasks.md` (numbered, `[ ]`). No plan.md.
+- Step 3: one goldfish round. Fix what it finds in the spec yourself; ask only real product decisions;
+  do not re-run it. Leftover minor points go to the approval card as "assumptions I made".
+- Step 6: one implementer for all tasks.
+- Steps 7–9: run them once each, in order. A fix re-runs only the check that failed plus the tester
+  (see "Re-checking after a fix"); pr-reviewer runs once over the final diff. Loop limits: build 2,
+  review 1, design 1 (then ask, as usual).
+Questions: in both sizes, gather everything you need to ask into one card up front (after context)
+rather than stopping several times.
+
+## Re-checking after a fix
+Re-run what the fix can have broken, not everything:
+- guardian gap fixed → spec-guardian + tester.
+- test failure fixed → tester.
+- app check FAIL fixed → tester + app-verifier with `ONLY=<the failing ACs and/or DESIGN>`.
+- review finding fixed → tester + pr-reviewer; spec-guardian too if the fix changed behaviour.
+- If a fix touched files that a check passed on for other reasons (shared code, a refactor), re-run
+  that check as well. Before the PR, the latest run of every gate must be PASS (the commit gate checks).
+
 ## Phase 1 — Think (elephant)
 1. **Context.** Spawn `context-analyst` with SOURCE, KEY, DESC/DOC (if any) and output path
    `STATE/KEY-context.md` (absolute), plus WORKDIR.
@@ -225,17 +272,23 @@ Maintain a task list of the phases below so the user can see progress.
    (feed it context.md + decisions), `/speckit.clarify` if questions remain, `/speckit.plan`,
    `/speckit.tasks`. Save the spec directory path to state `.spec_dir`. Make sure spec.md has
    numbered, testable AC-1..n and a Decisions section.
-3. **Goldfish test.** Spawn `goldfish-spec-test` with ONLY the paths to spec.md, plan.md, tasks.md.
+   **Design:** if context.md has a Design measurements table, copy it into spec.md under `## Design`
+   verbatim (implementers build to it, the app check measures against it). Decisions may accept a
+   deliberate difference from Figma; say which row and why.
+3. **Goldfish test.** Spawn `goldfish-spec-test` with ONLY the paths to spec.md, plan.md, tasks.md
+   (lite: spec.md and tasks.md).
    - FAIL → fix the spec yourself. If a question is a business/product decision, ask the user.
-     **(ask)** as for open questions in step 1. Increment attempts.spec and re-run. After 3 failed
-     rounds, stop and show the user the remaining questions **(ask)**.
+     **(ask)** as for open questions in step 1. Increment attempts.spec and re-run (lite: do not re-run).
+     After 2 failed rounds, stop re-running: list what is still open in the approval card as
+     "assumptions I made" (the human gate is the real gate) and continue.
    - PASS → continue.
    (With --fast: skip the goldfish test and go straight to approval with a short plan.)
 4. **Human gate.** Show the user: a 10-line plan summary, the AC list, the task list grouped by what
    can run in parallel, and the goldfish verdict. **Wait for an explicit "go".**
-   **(ask)** title "Spec for <title> is ready: start building?", context = the plan
-   summary, AC list, task batches and goldfish verdict; choices "Go" (recommended), "Change the spec",
-   "Stop". "Change the spec" → follow with a card without choices asking what to change, update the spec, re-run
+   **(ask)** title "Spec for <title> is ready: start building?", context = the size (lite/full and
+   why), the plan summary, AC list, the Design table's row count (or "no Figma"), task batches, goldfish
+   verdict and any "assumptions I made"; choices "Go" (recommended), "Change the spec", "Stop", plus
+   "Switch to full" on a lite run (→ set SIZE=full, run speckit plan/tasks from this spec, ask again). "Change the spec" → follow with a card without choices asking what to change, update the spec, re-run
    the goldfish test, then ask again. Only "Go" (or a typed "go" in the terminal) passes the gate.
 5. Ticket update (jira: `jira-sync` status "In Progress"; github: issue comment; local: skip):
    "Spec approved: <spec_dir>, N ACs, M tasks."
@@ -254,8 +307,10 @@ Maintain a task list of the phases below so the user can see progress.
    the real app (web, Chrome extension, Android emulator, iOS simulator) and returns a verdict per AC
    with screenshots; the dashboard shows them. Set `.verdicts.verifier` from its verdict:
    - PASS → continue. SKIP (nothing user-visible) → set "SKIP", `.last` = its skip_reason.
-   - FAIL → spawn `implementer` with ONLY the failing ACs, their notes and the evidence file paths
-     (it can open the screenshots), then re-run tester and app-verifier. Increment attempts.build.
+   - FAIL → spawn `implementer` with ONLY the failing ACs (and the `design` rows that FAILED, if
+     DESIGN failed), their notes and the evidence file paths (it can open the screenshots), then re-run
+     tester and app-verifier with `ONLY=<those ACs/DESIGN>` (do not empty the evidence folder for a
+     re-check). Increment attempts.build (a DESIGN-only failure counts as a design round).
    - NEEDS_SETUP → **(ask)** title "Install free testing tools to check <title> on <platforms>?",
      context = what is missing per platform; choices "Install" (recommended, detail "takes a few
      minutes, one time per laptop") / "Skip the app check for this feature". Install → run each
@@ -263,10 +318,9 @@ Maintain a task list of the phases below so the user can see progress.
      by hand), then re-run app-verifier. Skip → set "SKIP", `.last`="app check skipped by you".
 9. **Review.** Spawn `pr-reviewer` (spec_dir, BASE, WORKDIR). FAIL → spawn `implementer` with the blocking
    findings only, then re-run tester and pr-reviewer. Increment attempts.review.
-   After any code change in 8–9, also re-run spec-guardian and (unless it was SKIP) app-verifier
-   before moving on.
+   After a fix, re-check as "Re-checking after a fix" says.
    Every FAIL above that sends work back is also logged with `LEARN sendback` (see "Learning").
-   **Loop limits:** build loops max 3, review loops max 2. On hitting a limit, stop, set
+   **Loop limits:** build loops max 3, review loops max 2 (lite: 2, 1 and one design round). On hitting a limit, stop, set
    phase="blocked", and give the user a short summary of what is still failing (and the Telegram
    notify line from "Asking the user").
    **(ask)** title "<title> is stuck at <blocked_at> after <n> rounds", context = what is

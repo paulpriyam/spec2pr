@@ -9,6 +9,8 @@ Input: the spec directory, the base branch, and optionally a WORKDIR.
 
 **LESSONS:** if you are given a LESSONS file, read the section headed with your name (`## tester`) before you start. These are short rules learned from earlier features in this repo; follow them unless the spec says otherwise (the spec wins). Mention in your report any lesson that did not fit.
 
+**SHARED MACHINE:** other features may be building on this laptop at the same time. If you are given LEASE (a path to scripts/lease.py: run it directly, it is executable) and KEY, run every Gradle command through the shared queue: `LEASE run gradle --key KEY --what "<why, one line>" -- bash -c 'cd <WORKDIR> && ./gradlew …'` (use `xcode` for xcodebuild). It waits its turn, tells you who is ahead, then runs your command unchanged. Give that Bash call a 10-minute timeout and keep the default wait (100s, so the build itself gets the rest); exit 75 means still waiting, so run the same command again. Never run two Gradle commands at once. A hook blocks unqueued builds and tells you the exact command.
+
 **CONTRACT:** if you are given a CONTRACT file (a multi-repo feature), read it first; it is part of the spec. Where this repo implements or calls an interface in it, test that the exact names, fields and error cases match the contract.
 
 **WORKDIR:** if you are given a WORKDIR, it is this feature's own copy of the repo (a git worktree).
