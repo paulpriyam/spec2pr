@@ -46,7 +46,10 @@ fi
 echo "gh-as: running as $acct for $slug" >&2
 cd "$dir" || exit 1
 # GH_TOKEN covers gh; the git config below makes https git use the same token for this command only.
+# The insteadOf puts a username in the URL so a github.com entry in ~/.netrc (which curl reads
+# before any credential helper) no longer matches, and git asks gh for the token.
 export GH_TOKEN="$token"
-export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=credential.https://github.com.helper GIT_CONFIG_VALUE_0= \
-       GIT_CONFIG_KEY_1=credential.https://github.com.helper GIT_CONFIG_VALUE_1='!gh auth git-credential'
+export GIT_CONFIG_COUNT=3 GIT_CONFIG_KEY_0=credential.https://github.com.helper GIT_CONFIG_VALUE_0= \
+       GIT_CONFIG_KEY_1=credential.https://github.com.helper GIT_CONFIG_VALUE_1='!gh auth git-credential' \
+       GIT_CONFIG_KEY_2=url.https://x-access-token@github.com/.insteadOf GIT_CONFIG_VALUE_2=https://github.com/
 exec "$@"
